@@ -30,6 +30,13 @@
     "hint": "留空继承AstrBot当前会话的回退对话模型；包括主模型在内最多尝试3个。",
     "_special": "select_providers"
   },
+  "answer_persona_ids": {
+    "description": "允许答疑参考的 AstrBot 人格 ID",
+    "type": "list",
+    "items": {"type": "string"},
+    "default": [],
+    "hint": "仅在当前会话的人格 ID 与列表中的一项完全匹配时，将该人格提示词交给答疑模型。留空使用内置语气。"
+  },
   "chat_provider_id": {
     "description": "答疑模型（留空＝跟随AstrBot当前会话）",
     "type": "string",

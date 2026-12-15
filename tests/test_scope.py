@@ -12,6 +12,26 @@ package.__path__ = [str(Path(__file__).resolve().parents[1])]
 sys.modules[package.__name__] = package
 intent = importlib.import_module(package.__name__ + ".intent_detection")
 dialog = importlib.import_module(package.__name__ + ".dialog_context")
+knowledge = importlib.import_module(package.__name__ + ".site_knowledge")
+
+
+class WebsiteTests(unittest.TestCase):
+    def test_world_page_keeps_document_ids_and_points_to_real_sections(self):
+        page = """<main><div class="world-cover-caption"><h1>乌托邦</h1></div>
+        <div id="connect"><div data-world-lines="utopia"><code>mc.example:1234</code></div>
+        <a href="rules.html#trading">交易</a></div>
+        <section id="gallery">图片</section></main>"""
+        rules = '<main><h1>规则</h1><section id="trading">交易规则</section></main>'
+        docs = knowledge.build_documents({"index.html": page, "rules.html": rules})
+        self.assertEqual(len(docs), 3)
+        routes = docs["官网_index_connect.txt"]
+        self.assertTrue(routes["source_url"].endswith("utopia.html#connect"))
+        self.assertIn("mc.example:1234", routes["chunks"][0])
+        trading = docs["官网_rules_trading.txt"]["source_url"]
+        self.assertTrue(trading.endswith("rules.html?world=all#trading"))
+        self.assertIn(trading, routes["chunks"][0])
+        with self.assertRaises(ValueError):
+            knowledge.build_documents({"index.html": page.replace("utopia", "cobblemon")})
 
 
 class ScopeTests(unittest.TestCase):

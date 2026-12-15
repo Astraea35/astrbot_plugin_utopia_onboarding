@@ -48,11 +48,11 @@ MAID_MISSING = re.compile(
     re.I,
 )
 MAID_MOD_GUIDE = (
-    "如果你已经装好了本服整合包，只缺车万女仆，先退出游戏，从群文件取本服提供的 Fabric 版车万女仆"
-    "（touhou_little_maid），把 .jar 放进启动器当前选中的乌托邦实例的 mods 文件夹，然后重新启动游戏。"
-    "找不到对应文件或还缺其他模组时，从群文件的「安装」文件夹下载当前完整整合包。"
-    "如果已按这两种方式之一更新，仍提示缺失或不匹配，请把完整报错截图交给管理组核对版本。"
-    "教程：https://mhwtb.shop/guide-start.html#download-qq"
+    "只缺车万女仆（touhou_little_maid）的话，先退游戏，去群文件下咱服的 Fabric 版\n"
+    "把 .jar 放进你现在玩的乌托邦实例的 mods 文件夹，重启游戏\n"
+    "找不到或者还缺别的，就去群文件的「安装」里下最新的完整整合包\n"
+    "弄完还报缺失或版本不对，把完整报错截图发给管理组看看\n"
+    "https://mhwtb.shop/guide-start.html#download-qq"
 )
 
 
@@ -136,45 +136,33 @@ def stage_fallback(facts: dict, text: str) -> str:
     """
     stage = facts.get("stage")
     device = facts.get("device")
-    link = " 官网教程：https://mhwtb.shop/guide-start.html"
+    link = "\nhttps://mhwtb.shop/guide-start.html"
     if stage == "website":
         return (
-            "官网页面暂时打不开的话，请把浏览器显示的错误文字发来。已在群里的玩家也可查看群文件和群公告里的下载信息。"
+            "浏览器上提示啥？要下包的话群文件和群公告也能看"
             + link
         )
     if stage == "address":
-        return "请核对官网公布的服务器地址；群里提到的临时线路以管理组公告为准，我暂时无法核实额外地址。官网线路：https://mhwtb.shop/index.html#connect"
+        return "地址跟这页对一下，临时线路看管理组公告\nhttps://mhwtb.shop/utopia.html#connect"
     if stage == "extract" and device == "电脑":
         if re.search(r"crc|损坏|校验", text, re.I):
             return (
-                "先保留完整的 CRC／校验错误文字，核对下载是否完整，再尝试重新下载；不要继续使用报错的压缩包。"
+                "CRC 校验报错的话，这个包先别用了\n报错截全留一下，看看包下完整没，重新下个试试"
                 + link
             )
-        return (
-            "你已说明是电脑，当前卡在解压。请发出解压工具显示的完整错误文字，不用重做后面的进服步骤。"
-            + link
-        )
+        return "解压的时候提示啥？报错截全点发下" + link
     if stage in {"download", "extract", "launch"}:
         if not device:
-            return (
-                "你用的是电脑还是安卓手机？请同时发出当前的完整错误文字，我按对应设备继续排查。"
-                + link
-            )
-        return (
-            f"按你已说明的{device}继续排查：请发出当前失败步骤和完整错误文字。暂时不要重复后面的注册或绑定操作。"
-            + link
-        )
+            return "你用电脑还是安卓手机" + link
+        return "卡在哪一步了？有报错就把完整提示发下" + link
     if stage == "login":
         return (
-            "当前先排查登录，不要反复重新注册。请发出登录提示的错误文字；密码只在游戏里输入，不要发到群里。"
+            "先别重新注册，登录的时候提示啥？\n密码只在游戏里输，别发群里"
             + link
         )
     if stage == "binding":
         return (
-            "请发出绑定失败时的提示文字；绑定只能使用你自己游戏界面当前显示的验证码，密码不要发到群里。"
+            "绑定失败提示啥？验证码用你自己游戏里现在显示的那个，密码别发群里"
             + link
         )
-    return (
-        "请发出当前卡住界面的完整错误文字；如果已经提供设备和步骤，我会沿着当前问题继续排查。"
-        + link
-    )
+    return "卡在哪了？有报错的话把提示截全发下" + link
