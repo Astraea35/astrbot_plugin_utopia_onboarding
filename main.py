@@ -17,11 +17,24 @@ from astrbot.api.star import Context, Star, StarTools
 
 from .dialog_context import (
     ADDRESS_QUESTION,
+    COBBLEMON,
+    COBBLEMON_LINK,
+    COBBLEMON_PACK,
+    FOLLOW_UP,
     HELPER_ADVICE,
+    IMAGE_CHOICE,
+    IMAGE_DOWNLOAD_QUESTION,
     MAID_MOD_GUIDE,
+    PACK_REQUEST,
+    PROBLEM_DETAIL,
     RESUME_HELP,
+    RETRY,
     VAGUE_IMAGE_QUESTION,
+    WORLD_QUESTION,
+    display_issue,
     is_outside_onboarding,
+    pack_reply,
+    player_text,
     reports_missing_maid,
     stage_fallback,
     update_facts,
@@ -52,6 +65,7 @@ IMAGE_FOLLOWUP_SECONDS = 120
 QUICK_EXIT_IMAGE_FOLLOWUP_SECONDS = 300
 MESSAGE_SETTLE_DELAY = 0.8
 PAUSE_SECONDS = 300
+HELP_REQUESTS_PER_MINUTE = 6
 ACCOUNT_REPLY = (
     "先别改名也别重新注册，旧数据转没转过来得找管理组核查\n"
     "把旧游戏ID、新游戏ID、什么时候出的事发给管理组，之前和现在用正版还是离线也说下\n"
@@ -77,6 +91,8 @@ SYSTEM_PROMPT = SCOPE_PROMPT + """你是梦幻丨乌托邦探险之旅的新人�
 """
 
 DECISION_PROMPT = """
+同群有乌托邦和方可梦两个服。只认本人明确的目标服，截图里已有的实例不代表目标。不要根据文件位置确认下载项。目标不明先问玩哪个服。方可梦不要套用乌托邦的安装包、线路或补丁；方可梦安装说明：https://mhwtb.shop/guide-cobblemon-start.html#download 。乌托邦电脑端新版 .7z 完整包先解压后导入 modpack.mrpack，旧版内置 PCL 的包才直接打开 PCL。
+“下啥”“哪一个”等省略问句加上安装包列表截图是下载求助；图片必须能确认相关性。当前进服故障后的补充步骤、操作失败反馈需要继续排查。互相指导操作、反问别人的安装情况不回复。
 玩家刚绑定后正在排查进服失败时，“mod里有这个”“84个实体无法识别”“有什么扩展吗”是同一人的连续故障描述，必须结合他之前的截图回答。注册表同步失败、unknown to this client、无法识别实体说明已到连接校验阶段，不要退回启动器安装教程；截图显示的模组名与错误是证据，不能断言某个模组配置就是原因。已用群文件整合包仍缺项时也可能是包本身有问题，应保留截图交管理组核查。
 本人进服排查中说“没装车万女仆”属于继续求助，无需问号。本人截图在缺少或不匹配的模组中点名 touhou_little_maid 时，应先说明它是车万女仆，区分截图提示的是缺失还是版本不匹配；仅出现名称不能证明缺装。随后必须给出下方服方提供的具体补装步骤，保留从群文件取本服 Fabric 版、放入当前乌托邦实例的 mods、重启游戏，以及仍报错时的处理。若是版本不匹配，提醒用本服版本替换不匹配的同一模组，避免保留两份。不要只说“核对整合包”，也不要把女仆持盾闪退的 Mine Cells 修补当成本题的补装步骤。帮别人说“装车万女仆”或聊天提到车万女仆不回复。
 本轮同时判断是否值得回复并生成答案，只输出JSON：
@@ -110,7 +126,10 @@ TOPIC = re.compile(
 QUESTION = re.compile(
     r"怎么|如何|咋|怎样|能不能|可以|求|请问|哪里|哪儿|哪个|多少|什么|为啥|为什么|有没有|有无|吗|么|[?？]|不支持|失败|不了|不行|闪退|黑屏|卡住|卡在|报错|过期|忘记|未绑定|下载"
 )
-PCL_EXTRACT_REPLY = "别往 PCL 里拖啊\n这包得先解压，双击里面的 PCL 就行"
+PCL_EXTRACT_REPLY = (
+    "乌托邦的 .7z 完整包先解压，再把里面的 modpack.mrpack 导入启动器。"
+    "只有旧版内置启动器的包才双击里面的 PCL。"
+)
 PCL_EXTRACT_FOLLOW_UP = re.compile(
     r"(?:还是|那)(?:得|要|需要)先?解压(?:吗|嘛|么|吧)?"
 )
@@ -121,11 +140,8 @@ ISSUE = re.compile(
 NEW_PLAYER = re.compile(
     r"新[人手].{0,8}(怎么|咋|如何|求|教程|进)|刚[进入].{0,4}群|刚来的|新来的|怎么进[群服]?|如何进[群服]?|咋进[群服]?|怎么玩"
 )
-FOLLOW_UP = re.compile(
-    r"还是|然后|接下来|这一步|这样|这个|那个|哪里|怎么|咋|不行|不懂|不会|找不到|没有|不对|失败|报错|过期|黑屏|闪退|卡住|卡在|卡吗|卡不卡|啥意思|手机|电脑|安卓|苹果|启动|安装|解压|验证码|绑定|注册|登录|打不开|进不去|连不上|忘记|密码|新号|数据|领地|存档|移过来|^是.{0,12}(这|那|启动|登录|验证|多人)"
-)
 RESOLVED = re.compile(
-    r"谢谢|多谢|搞定|解决了|已经好了|现在好了|现在能了|能进了|进来了|成功了|^(?:好[的哒]?|好了|可以了|能了|进去了|ok)[。！!~～ ]*$",
+    r"谢谢|多谢|搞定|解决了|已经好了|现在好了|现在能了|能进了|进来了|成功了|^(?:好[的哒]?|好了|可以了|能了|进去了|ok了?)[。！!~～ ]*$",
     re.I,
 )
 BIND_CODE = re.compile(r"^(?:绑定\s*)?\d{4,10}$")
@@ -159,7 +175,7 @@ def redact_text(text: str) -> str:
     Returns:
         Text safe to use as bounded context, without interpreting CQ segments.
     """
-    text = re.sub(r"\[CQ:[^\]]*\]|\[(?:Image|Face|At|Reply|Poke)\]", "", text)
+    text = re.sub(r"\[CQ:[^\]]*\]|\[(?:Image|Face|At|Reply|Poke)\]", "", player_text(text))
     text = re.sub(r"(?:密码|password)\s*[:：=]\s*\S+", "[密码已隐藏]", text, flags=re.I)
     return re.sub(r"\d{4,}", "[数字已隐藏]", text).strip()[:240]
 
@@ -230,6 +246,7 @@ def is_help_question(text: str, active: bool = False, has_image: bool = False) -
         return False
     if (
         asks_to_import_pcl(text)
+        or display_issue(text)
         or ISSUE.search(text)
         or NEW_PLAYER.search(text)
         or reports_missing_maid(text, active)
@@ -666,8 +683,27 @@ class UtopiaOnboarding(Star):
         key = (group, str(event.get_sender_id()))
         if not hasattr(event, "_utopia_token"):
             event._utopia_token = object()
-        text = event.get_message_str().strip()
-        if text.startswith(("/", "！", "!")) or BIND_CODE.fullmatch(text):
+        text = player_text(event.get_message_str())
+        raw = getattr(event.message_obj, "raw_message", None)
+        raw = raw if isinstance(raw, dict) else {}
+        original = raw.get("raw_message", "")
+        if not isinstance(original, str):
+            original = ""
+        if not original and isinstance(raw.get("message"), list):
+            original = "".join(
+                part.get("data", {}).get("text", "")
+                for part in raw["message"]
+                if part.get("type") == "text"
+            )
+        original = re.sub(r"\[CQ:[^\]]*\]", "", original).strip()
+        # The wake stage can strip a command prefix before the event is queued.
+        if (
+            text.startswith(("/", "！", "!"))
+            or original.startswith(("/", "！", "!"))
+            or BIND_CODE.fullmatch(text)
+            or raw.get("post_type") not in (None, "message")
+            or (not text and not any(isinstance(c, Image) for c in event.get_messages()))
+        ):
             return
         if key in self.inflight:
             # Cancellation must run immediately, even during a slow model request.
@@ -707,17 +743,19 @@ class UtopiaOnboarding(Star):
         self.inflight[key] = token
         try:
             current = event
-            for _ in range(3):
-                self.queued_messages.pop(key, None)
+            # One trailing event per player. Let fragments settle before popping
+            # it so a stop/takeover can still cancel the entire pending request.
+            while not self.stopping:
                 async for result in self._handle_message(current):
                     if key not in self.queued_messages:
                         yield result
+                if key not in self.queued_messages:
+                    break
+                await asyncio.sleep(MESSAGE_SETTLE_DELAY)
                 following = self.queued_messages.pop(key, None)
                 if following is None or self.stopping:
                     break
                 current = following
-            else:
-                logger.info("Utopia help burst limit reached: group=%s sender=%s", *key)
         finally:
             if self.inflight.get(key) is token:
                 self.inflight.pop(key, None)
@@ -756,24 +794,7 @@ class UtopiaOnboarding(Star):
         for paused_key, until in list(self.paused_until.items()):
             if until <= now:
                 del self.paused_until[paused_key]
-        text = event.get_message_str().strip()
-        original = raw.get("raw_message", "")
-        if not isinstance(original, str):
-            original = ""
-        if not original and isinstance(raw.get("message"), list):
-            original = "".join(
-                part.get("data", {}).get("text", "")
-                for part in raw["message"]
-                if part.get("type") == "text"
-            )
-        original = re.sub(r"\[CQ:[^\]]*\]", "", original).strip()
-        # The native wake stage can strip '/' from event.message_str.
-        if (
-            text.startswith(("/", "！", "!"))
-            or original.startswith(("/", "！", "!"))
-            or BIND_CODE.fullmatch(text)
-        ):
-            return
+        text = player_text(event.get_message_str())
         components = event.get_messages()
         images = [item for item in components if isinstance(item, Image)][:2]
         quoted = next((item for item in components if isinstance(item, Reply)), None)
@@ -801,6 +822,8 @@ class UtopiaOnboarding(Star):
             except Exception as error:
                 logger.warning("Utopia newcomer lookup failed: error=%s", type(error).__name__)
                 newcomer = None
+            if not self._is_current(key, revision):
+                return
             if newcomer:
                 previous = self.sessions[key] = {
                     "at": now, "last_help_at": now, "image_followup_open": True,
@@ -890,7 +913,14 @@ class UtopiaOnboarding(Star):
             bool(targets - {sender, str(event.get_self_id()), "all"})
             and str(event.get_self_id()) not in targets
         )
-        if to_other or (
+        own_help_with_other_target = bool(
+            re.search(r"(?:^|[，,。 ]|帮)我(?!看你|问你|告诉你|教你|朋友|同学|队友)", safe_text)
+            and (ISSUE.search(safe_text) or display_issue(safe_text)
+                 or ((images or previous) and is_help_question(safe_text, active=True)))
+            and not THIRD_PARTY.search(safe_text)
+            and not HELPER_ADVICE.search(safe_text)
+        )
+        if (to_other and not own_help_with_other_target) or (
             HELPER_ADVICE.search(safe_text)
             and not re.search(r"帮我|教我|我该|我怎么", safe_text)
         ):
@@ -995,6 +1025,36 @@ class UtopiaOnboarding(Star):
             or key in self.pending
             or bool(own and TOPIC.search("\n".join(item["text"] for item in own[-4:])))
         )
+        facts = conversation["facts"]
+        stage = facts.get("stage")
+        continuing = bool(
+            previous and previous.get("image_followup_open", True)
+            and previous.get("facts", {}).get("stage")
+            and now - previous.get("last_help_at", previous["at"]) <= 300
+        )
+        if RETRY.fullmatch(safe_text) and not (continuing or queued_help or images):
+            return
+        # Recover the problem when the latest fragment only names an action.
+        # Never borrow a different speaker's report, or revive a closed issue.
+        fragment = bool(
+            (PROBLEM_DETAIL.fullmatch(safe_text) or RETRY.fullmatch(safe_text))
+            and (continuing or (
+                queued_help and any(
+                    now - item["at"] < 90 and not THIRD_PARTY.search(item["text"])
+                    and (ISSUE.search(item["text"]) or display_issue(item["text"]))
+                    for item in own[-8:]
+                )
+            ))
+        )
+        pack_followup = bool(
+            continuing and previous.get("asked_pack")
+            and re.fullmatch(r"(?:我玩|我想玩|是)?(?:乌托邦|方可梦|电脑|安卓手机|安卓|手机|第[一二三123]个)[吗啊？?。!！ ]*", safe_text)
+        )
+        pack_choice = bool(
+            pack_followup or IMAGE_DOWNLOAD_QUESTION.fullmatch(safe_text)
+            or (PACK_REQUEST.search(safe_text) and not THIRD_PARTY.search(safe_text)
+                and not re.search(r"^(?:你|他|她|您)|资源包|光影|材质|模组|插件|地址|线路|皮肤|按键", safe_text))
+        )
         normalized = normalize_text(safe_text)
         pcl_follow_up = bool(
             PCL_EXTRACT_FOLLOW_UP.fullmatch(normalized)
@@ -1003,7 +1063,9 @@ class UtopiaOnboarding(Star):
             and asks_to_import_pcl(own[-1]["text"])
         )
         pcl_extract = asks_to_import_pcl(safe_text) or pcl_follow_up
-        missing_maid = reports_missing_maid(safe_text, conversation["active_help"])
+        missing_maid = facts["world"] != "cobblemon" and reports_missing_maid(
+            safe_text, conversation["active_help"]
+        )
         if missing_maid:
             conversation["facts"]["stage"] = "connection"
         image_window = (
@@ -1011,7 +1073,7 @@ class UtopiaOnboarding(Star):
             if previous and previous.get("quick_exit")
             else IMAGE_FOLLOWUP_SECONDS
         )
-        if previous and safe_text and not is_help_question(safe_text, active=True):
+        if previous and safe_text and not (fragment or pack_choice or is_help_question(safe_text, active=True)):
             # Keep text history, but unrelated chatter must not keep picture followups open.
             previous["image_followup_open"] = False
         if (
@@ -1034,7 +1096,11 @@ class UtopiaOnboarding(Star):
         direct_help = (
             pcl_extract
             or missing_maid
+            or fragment
+            or pack_followup
+            or (pack_choice and facts["world"])
             or is_help_question(safe_text, active=active, has_image=bool(images))
+            or bool(active and IMAGE_DOWNLOAD_QUESTION.fullmatch(safe_text))
             or any(phrase in normalized for phrase in self.learned_keywords)
         )
         direct_help = direct_help or bool(connection and conversation["active_help"])
@@ -1062,11 +1128,19 @@ class UtopiaOnboarding(Star):
         )
         conversation["has_images"] = image_candidate
         direct_help = direct_help or bool(image_candidate and TOPIC.search(safe_text))
+        direct_help = direct_help or bool(
+            image_candidate and IMAGE_DOWNLOAD_QUESTION.fullmatch(safe_text)
+        )
         visual_question = bool(
             image_candidate
-            and VAGUE_IMAGE_QUESTION.search(safe_text)
-            and not TOPIC.search(safe_text)
+            and (
+                IMAGE_DOWNLOAD_QUESTION.fullmatch(safe_text)
+                or IMAGE_CHOICE.fullmatch(safe_text)
+                or (VAGUE_IMAGE_QUESTION.search(safe_text) and not TOPIC.search(safe_text))
+            )
         )
+        if visual_question and IMAGE_CHOICE.fullmatch(safe_text) and stage == "download":
+            pack_choice = True
         conversation["visual_question"] = visual_question
         if (not direct_help and not visual_question and not image_only) or (
             image_candidate and THIRD_PARTY.search(safe_text)
@@ -1104,8 +1178,17 @@ class UtopiaOnboarding(Star):
                 try:
                     decision = await asyncio.wait_for(future, timeout=90)
                 except TimeoutError:
+                    decision = None
+            if not decision:
+                # Only a self-reported failed attempt can survive detector downtime.
+                fragment = bool(
+                    continuing and not THIRD_PARTY.search(safe_text)
+                    and re.fullmatch(r"(?:我)?(?:又|已经|刚才)?(?:试过|试了|重启了|重装了|重新装了|折腾了)(?:很多|好几|[一二三四五六七八九十\d]+)?[次遍]?[了啊呀。！! ]*", safe_text)
+                )
+                logger.info("Utopia detection unavailable: stage=%s local_help=%s", stage, fragment)
+                if not fragment:
                     return
-            if not decision or not decision["is_help"]:
+            elif not decision["is_help"]:
                 return
         if not self._is_current(key, revision):
             return
@@ -1120,16 +1203,58 @@ class UtopiaOnboarding(Star):
         requests = self.group_requests.setdefault(group, deque())
         while requests and time.monotonic() - requests[0] > 60:
             requests.popleft()
-        if len(requests) >= 6:
+        if len(requests) >= HELP_REQUESTS_PER_MINUTE:
             return
+        local_answer = ""
         if pcl_extract:
             event.should_call_llm(True)
             if pcl_follow_up and own[-1].get("pcl_extract_answered"):
                 return
             record["pcl_extract_answered"] = True
-            requests.append(now)
-            logger.info("Utopia PCL extract answered: group=%s message_id=%s", group, message_id)
-            yield event.chain_result([Plain(text=PCL_EXTRACT_REPLY)])
+            local_answer = COBBLEMON_PACK if facts["world"] == "cobblemon" else PCL_EXTRACT_REPLY
+        elif not images and not THIRD_PARTY.search(safe_text):
+            if stage in {"cursor", "skin"} and (display_issue(safe_text) or fragment):
+                local_answer = stage_fallback(facts, safe_text)
+            elif pack_choice and (pack_followup or facts["world"]) and not visual_question:
+                local_answer = pack_reply(facts)
+            elif fragment and stage == "connection" and re.search(
+                r"补丁|禁用|不兼容", "\n".join(conversation["own_messages"][-3:] + [safe_text])
+            ):
+                local_answer = "现在是点启动就报错，还是进服务器时断开？把完整提示和刚改动的模组名发一下，先别继续删文件或打补丁。"
+
+        def remember(reply: str, when: float):
+            self.last_requests[key] = when
+            requests.append(when)
+            self.sessions[key] = {
+                "at": when,
+                "last_help_at": (previous or {}).get("last_help_at", now) if image_only else when,
+                "image_followup_open": True,
+                "asked_pack": pack_choice,
+                "facts": facts,
+                "last_text": safe_text,
+                "history": conversation["help_history"] + [
+                    {"role": "user", "content": safe_text or "[图片]"},
+                    {"role": "assistant", "content": reply},
+                ],
+            }
+
+        if local_answer:
+            self.pending.add(key)
+            try:
+                await asyncio.sleep(MESSAGE_SETTLE_DELAY)
+            finally:
+                self.pending.discard(key)
+            if (not self._is_current(key, revision) or key in self.queued_messages
+                    or len(requests) >= HELP_REQUESTS_PER_MINUTE):
+                return
+            if (continuing and conversation["help_history"]
+                    and conversation["help_history"][-1]["content"] == local_answer
+                    and time.monotonic() - previous["at"] < 60):
+                return
+            remember(local_answer, time.monotonic())
+            event.should_call_llm(True)
+            logger.info("Utopia onboarding answered: mode=local stage=%s message_id=%s", stage, message_id)
+            yield event.chain_result([Plain(text=local_answer)])
             return
         self.pending.add(key)
         incident = False
@@ -1174,7 +1299,7 @@ class UtopiaOnboarding(Star):
                     current = time.monotonic()
                     while requests and current - requests[0] > 60:
                         requests.popleft()
-                    if len(requests) >= 6:
+                    if len(requests) >= HELP_REQUESTS_PER_MINUTE:
                         return
                     incident = (
                         connection
@@ -1253,6 +1378,8 @@ class UtopiaOnboarding(Star):
                                 image_urls.append(image_path)
                         except Exception:
                             image_unavailable = True
+                    if (image_only or visual_question) and not image_urls:
+                        return
                     request_system = (
                         SYSTEM_PROMPT
                         + DECISION_PROMPT
@@ -1361,7 +1488,17 @@ class UtopiaOnboarding(Star):
                         )
                     ):
                         answer = "你用电脑还是安卓手机"
-                    if "https://mhwtb.shop/" not in answer:
+                    if pack_choice and not account_data and not missing_maid:
+                        answer = pack_reply(facts)
+                    elif facts["world"] == "cobblemon" and not account_data:
+                        if re.search(r"乌托邦|guide-start\.html|utopia\.html|车万女仆|mrpack", answer, re.I):
+                            answer = stage_fallback(facts, safe_text)
+                        elif COBBLEMON_LINK not in answer:
+                            answer += "\n" + COBBLEMON_LINK
+                    elif (not facts["world"] and COBBLEMON.search(answer)
+                          and re.search(r"乌托邦|guide-start\.html|整合包", answer)):
+                        answer = WORLD_QUESTION
+                    if "https://mhwtb.shop/" not in answer and answer != WORLD_QUESTION:
                         answer += "\nhttps://mhwtb.shop/guide-start.html"
                     changed = False
                     for phrase in result["phrases"]:
@@ -1391,24 +1528,6 @@ class UtopiaOnboarding(Star):
                             logger.warning(
                                 "Utopia learned keyword file could not be saved"
                             )
-                    self.sessions[key] = {
-                        "at": time.monotonic(),
-                        "last_help_at": (previous or {}).get(
-                            "last_help_at", (previous or {}).get("at", now)
-                        )
-                        if image_only
-                        else now,
-                        "image_followup_open": True,
-                        "facts": conversation["facts"],
-                        "last_text": safe_text,
-                        "history": (
-                            conversation["help_history"]
-                            + [
-                                {"role": "user", "content": query},
-                                {"role": "assistant", "content": answer},
-                            ]
-                        )[-8:],
-                    }
                     logger.info(
                         "Utopia onboarding answered: group=%s sender=%s chunks=%d provider=%s incident=%s message_id=%s mode=%s",
                         group,
@@ -1425,23 +1544,24 @@ class UtopiaOnboarding(Star):
         except asyncio.CancelledError:
             raise
         except Exception as error:
-            logger.warning(
-                "Utopia onboarding answer failed: error=%s", type(error).__name__
-            )
             if not self._is_current(key, revision) or key in self.queued_messages:
                 return
             safe_help = (
                 bool(safe_text)
-                and is_help_question(safe_text, active=active, has_image=bool(images))
+                and (fragment or is_help_question(safe_text, active=active, has_image=bool(images)))
                 and not THIRD_PARTY.search(safe_text)
                 and (
                     ISSUE.search(safe_text)
                     or NEW_PLAYER.search(safe_text)
                     or conversation["facts"].get("stage") in {
                         "website", "address", "download", "extract", "launch",
-                        "login", "binding", "account_data", "connection",
+                        "login", "binding", "account_data", "connection", "cursor", "skin",
                     }
                 )
+            )
+            logger.warning(
+                "Utopia onboarding answer failed: error=%s stage=%s local_help=%s",
+                type(error).__name__, stage, bool((missing_maid or safe_help) and not visual_question),
             )
             if not (missing_maid or safe_help) or visual_question:
                 logger.info(
@@ -1453,6 +1573,10 @@ class UtopiaOnboarding(Star):
                 answer = MAID_MOD_GUIDE
             elif account_data:
                 answer = ACCOUNT_REPLY
+            elif pack_choice:
+                answer = pack_reply(facts)
+            elif facts["world"] == "cobblemon":
+                answer = stage_fallback(facts, safe_text)
             elif isinstance(error, ImageProviderUnavailable):
                 answer = "这图我这边没读出来，报错原文发下\nhttps://mhwtb.shop/guide-start.html"
             elif incident:
@@ -1482,23 +1606,9 @@ class UtopiaOnboarding(Star):
             now = time.monotonic()
             while requests and now - requests[0] > 60:
                 requests.popleft()
-            if len(requests) >= 6:
+            if len(requests) >= HELP_REQUESTS_PER_MINUTE:
                 return
-            self.last_requests[key] = now
-            if key not in self.sessions:
-                self.sessions[key] = {
-                    "at": now,
-                    "last_help_at": now,
-                    "image_followup_open": True,
-                    "facts": conversation["facts"],
-                    "last_text": safe_text,
-                    "history": conversation["help_history"][-6:]
-                    + [
-                        {"role": "user", "content": safe_text},
-                        {"role": "assistant", "content": answer},
-                    ],
-                }
-            requests.append(now)
+            remember(answer, now)
             event.should_call_llm(True)
             yield event.chain_result([Plain(text=answer)])
 

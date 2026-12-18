@@ -48,6 +48,13 @@ async def generate_with_fallback(context, config, umo, purpose, validate, **kwar
     attempts = 0
     image_capable = False
     deadline = time.monotonic() + (30 if purpose == "intent" else 65)
+
+    def log_skip(reason):
+        logger.info(
+            "Utopia model skipped: purpose=%s position=%d reason=%s",
+            purpose, len(seen), reason,
+        )
+
     for provider_id in ids:
         if not isinstance(provider_id, str):
             continue
@@ -57,18 +64,22 @@ async def generate_with_fallback(context, config, umo, purpose, validate, **kwar
         seen.add(provider_id)
         provider = context.get_provider_by_id(provider_id)
         if not isinstance(provider, Provider):
+            log_skip("missing_or_wrong_type")
             continue
         settings = provider.provider_config
         if not settings.get("enable", True):
+            log_skip("disabled")
             continue
         source_id = settings.get("provider_source_id")
         if any(
             source.get("id") == source_id and not source.get("enable", True)
             for source in native.get("provider_sources", [])
         ):
+            log_skip("source_disabled")
             continue
         modalities = settings.get("modalities")
         if kwargs.get("image_urls") and modalities and "image" not in modalities:
+            log_skip("no_vision")
             continue
         image_capable = True
         remaining = deadline - time.monotonic()
